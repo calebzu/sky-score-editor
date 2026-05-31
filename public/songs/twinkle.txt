@@ -1,0 +1,12 @@
+# Twinkle Twinkle Little Star (numbered notation / jianpu)
+# 1-7 = mid octave (no dot)  1' = high (up dot)  1, = low (down dot)  (a b) = chord  - = hold previous note 1 beat  0 = rest  _ = eighth  . = dotted  | = bar line
+name: Twinkle Twinkle
+bpm: 120
+beatsPerBar: 4
+---
+(1 1,) 1 5 5 6 6 5 - |
+4 4 3 3 2 2 1 - |
+5 5 4 4 3 3 2 - |
+5 5 4 4 3 3 2 - |
+1 1 5 5 6 6 5 - |
+4 4 3 3 (2 5,) (1 1,) - |

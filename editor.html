@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sky Score Editor</title>
+    <style>
+      /* CSS variables stay in sync with the React ThemeProvider via documentElement.dataset.theme:
+         toggling it swaps var(--bg) / var(--text) so body colors follow without React. */
+      :root,
+      :root[data-theme="light"] {
+        --bg: #ffffff;
+        --text: #1d1d1f;
+      }
+      :root[data-theme="dark"] {
+        --bg: #18181a;
+        --text: #ffffff;
+      }
+      html, body, #root { margin: 0; padding: 0; height: 100vh; }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        transition: background 200ms ease, color 200ms ease;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/editor/index.tsx"></script>
+  </body>
+</html>

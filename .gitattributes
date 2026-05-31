@@ -1,0 +1,9 @@
+# Normalize text files to LF in the repository (checked out native on Windows).
+* text=auto eol=lf
+
+# Keep binary assets byte-for-byte.
+*.wav binary
+*.ico binary
+*.png binary
+*.mp4 binary
+*.jpg binary
