@@ -69,7 +69,7 @@ import {
 } from "./synth.mjs";
 
 // ---------------- Config ----------------
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const HOST = "127.0.0.1";
 const PORT = 5174;
 // "*" so the packaged renderer (loaded via file://, whose Origin is the opaque "null") can call this
@@ -635,7 +635,11 @@ async function handleSynthFromNotes(req, res) {
   const { name, bpm, notes, suffix } = payload || {};
   if (!isSafeName(name)) return sendError(res, 400, "invalid name");
   if (!isSafeName(suffix)) return sendError(res, 400, "invalid suffix");
-  if (!Number.isFinite(bpm) || bpm <= 0 || bpm > 1000) {
+  // No bpm upper limit: in synth, start(beats)=t_ms×bpm/60000, then ×beatDur(60/bpm) cancels bpm out,
+  // so wav length depends only on t_ms → an arbitrarily large bpm never blows up synthesis length.
+  // Only reject non-numbers / ≤0. (columns songs have a column rate = musicBpm×4, often >1000, which the
+  // old cap wrongly rejected.)
+  if (!Number.isFinite(bpm) || bpm <= 0) {
     return sendError(res, 400, "invalid bpm");
   }
   if (!Array.isArray(notes) || notes.length === 0) {

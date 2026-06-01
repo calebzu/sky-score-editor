@@ -4,7 +4,7 @@ import { gridToNotes } from "./gridToNotes";
 import { serializeGrid } from "./serializeGrid";
 import { buildScoreGrid } from "./buildScoreText";
 import { scoreGridToPngBlob, downloadBlob } from "./pngExport";
-import { insertColumn, deleteColumn, toGlobalBeatIdx } from "./gridColumns";
+import { insertColumn, deleteColumn, deleteColumns, toGlobalBeatIdx } from "./gridColumns";
 import {
   synthNotes,
   absoluteUrl,
@@ -372,10 +372,13 @@ export function Step5EditorPage({ initData, onBack }: Step5EditorPageProps) {
     setAnchorRect(null);
   };
 
+  // Delete column (popover "Delete col" button): remove one beat at the selected cell's column, then close the popover.
   const handleDeleteColumn = () => {
     if (!grid || !selectedCell) return;
     const idx = toGlobalBeatIdx(selectedCell.barIdx, selectedCell.beatIdx);
-    setGrid(deleteColumn(grid, idx));
+    const next = deleteColumn(grid, idx);
+    if (next === grid) return; // out-of-range no-op
+    setGrid(next);
     setDirty(true);
     setWavUrl("");
     setStatus(t("edDeletedCol", { bar: selectedCell.barIdx + 1, beat: selectedCell.beatIdx + 1 }));
@@ -383,6 +386,68 @@ export function Step5EditorPage({ initData, onBack }: Step5EditorPageProps) {
     setSelectedCell(null);
     setAnchorRect(null);
   };
+
+  // Keyboard Delete spam: coalesce the multiple keydowns accumulated within one frame (OS key-repeat can fire
+  // >30/s) into a single batched delete — at most one setGrid → one re-render per frame, so per-beat reflow
+  // never floods the main thread (the root cause of delete-spam jank).
+  // Read latest grid/selection via refs to avoid re-subscribing the window listener on every grid change.
+  const selectedCellRef = useRef(selectedCell);
+  useEffect(() => {
+    selectedCellRef.current = selectedCell;
+  }, [selectedCell]);
+  const pendingDelRef = useRef(0); // columns queued for deletion this frame
+  const delRafRef = useRef(0); // scheduled rAF id (0 = none)
+
+  const flushDeletes = () => {
+    delRafRef.current = 0;
+    const count = pendingDelRef.current;
+    pendingDelRef.current = 0;
+    const g = gridRef.current;
+    const sel = selectedCellRef.current;
+    if (count <= 0 || !g || !sel) return;
+    const idx = toGlobalBeatIdx(sel.barIdx, sel.beatIdx);
+    const next = deleteColumns(g, idx, count);
+    if (next === g) return; // out of range / nothing to delete
+    setGrid(next);
+    setDirty(true);
+    setWavUrl("");
+    setError("");
+    setStatus(t("edDeletedCol", { bar: sel.barIdx + 1, beat: sel.beatIdx + 1 }));
+    // Keep the cursor at the same global beat (columns shifted left → it now lands on the former next column),
+    // so holding Delete keeps eating forward; clamp to the end so it never goes out of range.
+    const totalBeats = next.bars.length * 4;
+    const clamped = Math.max(0, Math.min(idx, totalBeats - 1));
+    setSelectedCell({
+      barIdx: Math.floor(clamped / 4),
+      beatIdx: clamped % 4,
+      voice: sel.voice,
+    });
+  };
+
+  // window keydown: Delete/Backspace queues one deletion and schedules a rAF; Escape closes the popover.
+  // Only acts while a cell is selected; ignored when an input is focused (BPM / name fields need normal editing).
+  // Subscribe once; read refs for latest state.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!selectedCellRef.current || !gridRef.current) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        pendingDelRef.current += 1;
+        if (!delRafRef.current) delRafRef.current = requestAnimationFrame(flushDeletes);
+      } else if (e.key === "Escape") {
+        handleCancelPopover();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (delRafRef.current) cancelAnimationFrame(delRafRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The key the currently selected cell already has (for popover highlighting)
   const currentKey: number | null = (() => {
@@ -526,9 +591,13 @@ export function Step5EditorPage({ initData, onBack }: Step5EditorPageProps) {
     await showInFolder(render.mp4Path);
   };
 
-  // Step 5.10: BPM editing. Range 30-400; on change, immediately update grid, mark dirty + clear the old wav (tempo changed, needs re-preview)
-  // A local string state mirrors the intermediate state: allows invalid values during the user's "click → clear → type new number" process
-  // (empty / "1" / "500"); syncs to grid only when valid; on blur, rolls the display back to grid.bpm.
+  // Step 5.10: BPM editing. No upper limit (only rejects non-numbers / ≤0); on change, immediately update
+  // grid, mark dirty + clear the old wav (tempo changed, needs re-preview).
+  // Note grid.bpm is the "grid-quantization bpm / column rate" (columns songs = musicBpm×4), so a song at
+  // music 120 already has a column rate of 480 — the old 400 cap blocked valid input, hence removed.
+  // A local string state mirrors the intermediate state: allows invalid values during the user's
+  // "click → clear → type new number" process (empty / "1"); syncs to grid only when valid; on blur,
+  // rolls the display back to grid.bpm.
   const [bpmInput, setBpmInput] = useState<string>("");
   useEffect(() => {
     if (grid) setBpmInput(String(grid.bpm));
@@ -538,7 +607,7 @@ export function Step5EditorPage({ initData, onBack }: Step5EditorPageProps) {
     setBpmInput(val);
     const n = parseInt(val, 10);
     if (!grid) return;
-    if (Number.isFinite(n) && n >= 30 && n <= 400 && n !== grid.bpm) {
+    if (Number.isFinite(n) && n >= 1 && n !== grid.bpm) {
       setGrid({ ...grid, bpm: n });
       setDirty(true);
       setWavUrl(""); // old wav invalidated (BPM changed)
@@ -642,8 +711,7 @@ export function Step5EditorPage({ initData, onBack }: Step5EditorPageProps) {
             {t("edSourcePrefix", { label: initData.sourceLabel })}
             <input
               type="number"
-              min={30}
-              max={400}
+              min={1}
               step={1}
               value={bpmInput}
               onChange={(e) => handleBpmInput(e.target.value)}

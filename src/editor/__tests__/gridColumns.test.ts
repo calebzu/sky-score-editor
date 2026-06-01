@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteColumn, insertColumn, toGlobalBeatIdx } from "../gridColumns";
+import { deleteColumn, deleteColumns, insertColumn, toGlobalBeatIdx } from "../gridColumns";
 import { emptyBeat, type Degree, type GridBeat, type GridScore } from "../types";
 
 /** Build a single melody-note beat (for marking). */
@@ -89,5 +89,41 @@ describe("deleteColumn (delete empty column -> reduce gap)", () => {
     const out = deleteColumn(grid, 0);
     expect(out.bars.length).toBe(1);
     expect(melAt(out, 0)).toBeNull();
+  });
+});
+
+describe("deleteColumns (batch delete -> coalesced delete-spam)", () => {
+  it("delete `count` beats from startIdx: everything after shifts left", () => {
+    const grid = gridOf([mel(1), mel(2), mel(3), mel(4), mel(5)]);
+    const out = deleteColumns(grid, 1, 3); // delete beats 1-3 (mel 2,3,4)
+    expect(melAt(out, 0)).toBe(1);
+    expect(melAt(out, 1)).toBe(5); // original beat 4 shifted to 1
+    expect(melAt(out, 2)).toBeNull();
+  });
+
+  it("count exceeding remaining beats -> clamps to the end, no overflow", () => {
+    const grid = gridOf([mel(1), mel(2), mel(3)]);
+    const out = deleteColumns(grid, 1, 999); // from beat 1 to the end
+    expect(melAt(out, 0)).toBe(1);
+    expect(melAt(out, 1)).toBeNull();
+    expect(out.bars.length).toBe(1);
+  });
+
+  it("count<=0 or startIdx out of range -> returns unchanged", () => {
+    const grid = gridOf([mel(1), mel(2)]);
+    expect(deleteColumns(grid, 0, 0)).toBe(grid);
+    expect(deleteColumns(grid, 0, -1)).toBe(grid);
+    expect(deleteColumns(grid, 99, 1)).toBe(grid);
+    expect(deleteColumns(grid, -1, 1)).toBe(grid);
+  });
+
+  it("batch delete is equivalent to repeated single deletes (consistent semantics)", () => {
+    const grid = gridOf([mel(1), mel(2), mel(3), mel(4), mel(5), mel(6)]);
+    const batch = deleteColumns(grid, 2, 2);
+    let seq = deleteColumn(grid, 2);
+    seq = deleteColumn(seq, 2);
+    expect(batch.bars.flatMap((b) => b.beats).map((x) => x.melody.degree)).toEqual(
+      seq.bars.flatMap((b) => b.beats).map((x) => x.melody.degree),
+    );
   });
 });

@@ -1,16 +1,27 @@
-# Sky Score Editor v0.1.0
+# Sky Score Editor v0.1.1
 
-First public release — an **offline Windows desktop app** that turns
+An **offline Windows desktop app** that turns
 **Sky: Children of the Light** sheet music into a play-along visualization video:
 a full-screen, page-turning **numbered-notation (简谱)** score with the current beat
 highlighted, set to a synthesized grand-piano track.
+
+## What's new in 0.1.1
+
+- **Keyboard column delete.** With a cell selected, press **Delete** (or **Backspace**) to delete
+  that column; hold it down to delete consecutively (the cursor stays put and eats forward).
+  **Esc** closes the keypad popover. The popover's "Delete col" button still works as before.
+- **Faster consecutive deletes.** Held-Delete is now coalesced to one re-render per frame, and bars
+  before the deletion point are skipped during re-render — no more jank when deleting long stretches.
+- **BPM upper limit removed.** The editor BPM field accepts any positive value (previously capped at
+  400). The grid BPM is a column rate (for `columns`-variant songs it is musicBPM×4, often above 400),
+  so the old cap rejected legitimate songs. Audio synthesis is unaffected by BPM magnitude.
 
 ## Downloads
 
 | File | Use |
 | --- | --- |
-| **SkyScoreEditor-0.1.0-portable.exe** (~193 MB) | No install — double-click to run. |
-| **SkyScoreEditor-0.1.0-setup.exe** (~194 MB) | Installer with Start-menu + desktop shortcuts. |
+| **SkyScoreEditor-0.1.1-portable.exe** (~193 MB) | No install — double-click to run. |
+| **SkyScoreEditor-0.1.1-setup.exe** (~194 MB) | Installer with Start-menu + desktop shortcuts. |
 
 > The builds are **not code-signed**, so Windows SmartScreen may warn on first launch —
 > click **More info → Run anyway**. Everything runs **offline**; no Chrome download is

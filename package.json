@@ -1,6 +1,6 @@
 {
   "name": "sky-score-visualizer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Sky: Children of the Light numbered-notation score visualizer & video generator (Remotion)",
   "productName": "Sky Score Editor",
   "private": true,

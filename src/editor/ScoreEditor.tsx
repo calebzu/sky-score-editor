@@ -212,6 +212,37 @@ interface BarProps {
   noteColor: string;
 }
 
+/** Custom memo comparison for Bar: deleting a column makes rechunkToBars rebuild every bar wrapper, but the
+ *  **GridBeat references of unchanged bars are preserved** (flatten→splice→slice reuses the same beat objects).
+ *  So instead of comparing the bar wrapper reference, compare the 4 beat references + whether this bar is
+ *  involved in the selection change → bars before the deletion point are thereby skipped (the key delete-spam optimization). */
+function barPropsEqual(prev: BarProps, next: BarProps): boolean {
+  if (
+    prev.index !== next.index ||
+    prev.editable !== next.editable ||
+    prev.noteColor !== next.noteColor ||
+    prev.onSelectCell !== next.onSelectCell ||
+    prev.beatRefs !== next.beatRefs
+  ) {
+    return false;
+  }
+  const pb = prev.bar.beats;
+  const nb = next.bar.beats;
+  for (let i = 0; i < pb.length; i++) {
+    if (pb[i] !== nb[i]) return false; // this beat's content changed → re-render
+  }
+  // Selection highlight: only re-render when this bar is involved in the selection (before or now)
+  const ps = prev.selectedCell;
+  const ns = next.selectedCell;
+  const pIn = ps != null && ps.barIdx === prev.index;
+  const nIn = ns != null && ns.barIdx === next.index;
+  if (pIn || nIn) {
+    if (!pIn || !nIn) return false; // selection moved into/out of this bar
+    if (ps!.beatIdx !== ns!.beatIdx || ps!.voice !== ns!.voice) return false; // selection moved within this bar
+  }
+  return true; // skip re-render
+}
+
 const Bar: React.FC<BarProps> = React.memo(function Bar({ bar, index, beatRefs, editable, selectedCell, onSelectCell, noteColor }) {
   // Bar borders / bar number derive from a semi-transparent noteColor (noteColor light=blue, dark=white; alpha visible in both)
   const dimColor = `${noteColor}66`; // ~40% alpha 8-hex
@@ -278,4 +309,4 @@ const Bar: React.FC<BarProps> = React.memo(function Bar({ bar, index, beatRefs, 
       </div>
     </div>
   );
-});
+}, barPropsEqual);

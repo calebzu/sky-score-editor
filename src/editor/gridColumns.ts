@@ -47,6 +47,20 @@ export function deleteColumn(grid: GridScore, globalBeatIdx: number): GridScore 
   return { ...grid, bars: rechunkToBars(flat) };
 }
 
+/** Delete `count` beats starting at startIdx (everything after shifts left). Used when "holding Delete"
+ *  to coalesce the multiple deletions accumulated within one frame into a single splice + single rechunk
+ *  (one re-render instead of one per beat, avoiding per-beat reflow jank).
+ *  Returns unchanged if count≤0 or startIdx is out of range; clamps to the end if count exceeds remaining beats. */
+export function deleteColumns(grid: GridScore, startIdx: number, count: number): GridScore {
+  if (count <= 0) return grid;
+  const flat = flattenBeats(grid);
+  if (startIdx < 0 || startIdx >= flat.length) return grid;
+  const n = Math.min(count, flat.length - startIdx);
+  if (n <= 0) return grid;
+  flat.splice(startIdx, n);
+  return { ...grid, bars: rechunkToBars(flat) };
+}
+
 /** (barIdx, beatIdx) → global beat index (MVP fixed 4 beats/bar). */
 export function toGlobalBeatIdx(barIdx: number, beatIdx: number): number {
   return barIdx * 4 + beatIdx;
